@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
-from ortools.constraint_solver import pywrapcp
+from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def _prepare_data_for_solver(
             len(raw_matrices[0]),
             len(raw_matrices[1]),
         )
-        raise ValueError("Expected matrices of size", expected_len)
+        raise ValueError(f"Expected matrices of size {expected_len}")
     duration_matrix, distance_matrix = map(_pad_round_matrix, raw_matrices)
     node_info = {}
     pickups_deliveries: list[list[int]] = []
@@ -72,7 +72,7 @@ def _prepare_data_for_solver(
         "num_vehicles": len(drivers),
         "starts": list(range(len(drivers))),
         "ends": [len(distance_matrix) - 1] * len(drivers),
-        "pickups_deliveries": [],
+        "pickups_deliveries": pickups_deliveries,
     }
     return data, node_info
 
@@ -88,6 +88,48 @@ def build_coordinates(
     for order in orders:
         coords.append((order.delivery_lat, order.delivery_lon))
     return coords
+
+
+def print_solution(data, manager, routing, solution):  # REMOVE LATER: logging
+    """Prints solution on console."""
+    print(f"Objective: {solution.ObjectiveValue()}")
+    total_distance = 0
+    for vehicle_id in range(data["num_vehicles"]):
+        if not routing.IsVehicleUsed(solution, vehicle_id):
+            continue
+        index = routing.Start(vehicle_id)
+        plan_output = f"Route for vehicle {vehicle_id}:\n"
+        route_distance = 0
+        while not routing.IsEnd(index):
+            plan_output += f" {manager.IndexToNode(index)} -> "
+            previous_index = index
+            index = solution.Value(routing.NextVar(index))
+            route_distance += routing.GetArcCostForVehicle(
+                previous_index, index, vehicle_id
+            )
+        plan_output += f"{manager.IndexToNode(index)}\n"
+        plan_output += f"Distance of the route: {route_distance}m\n"
+        print(plan_output)
+        total_distance += route_distance
+    print(f"Total Distance of all routes: {total_distance}m")
+
+
+def _resolve_solution(
+    manager: pywrapcp.RoutingIndexManager,
+    routing: pywrapcp.RoutingModel,
+    drivers: list[SolverDriver],
+    solution: pywrapcp.Assignment,
+    node_info: dict,
+) -> list[DriverRoute]:
+    routes = []
+    for i, driver in enumerate(drivers):
+        index = i
+        stops = []
+        while False: # while index is not at end idx
+            index = solution.Value(routing.NextVar(index))
+            stops.append(index)
+        # distance = cumulvar(nodetoindex(index))
+    return routes
 
 
 def solve(
@@ -116,10 +158,41 @@ def solve(
     routing.AddDimension(
         transit_callback_index,
         0,
-        3000,
+        300000,
         True,
         dimension_name,
     )
+
     distance_dimension = routing.GetDimensionOrDie(dimension_name)
-    # constraints
-    # solver
+
+    for request in data["pickups_deliveries"]:
+        pickup_index = manager.NodeToIndex(request[0])
+        delivery_index = manager.NodeToIndex(request[1])
+        routing.AddPickupAndDelivery(pickup_index, delivery_index)
+        routing.solver().Add(
+            routing.VehicleVar(pickup_index) == routing.VehicleVar(delivery_index)
+        )
+        routing.solver().Add(
+            distance_dimension.CumulVar(pickup_index)
+            <= distance_dimension.CumulVar(delivery_index)
+        )
+
+    search_parameters = pywrapcp.DefaultRoutingSearchParameters()
+    search_parameters.first_solution_strategy = (
+        routing_enums_pb2.FirstSolutionStrategy.LOCAL_CHEAPEST_INSERTION
+    )
+    search_parameters.local_search_metaheuristic = (
+        routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+    )
+    search_parameters.time_limit.seconds = 5
+    search_parameters.log_search = True  # REMOVE LATER: logging
+
+    solution = routing.SolveWithParameters(search_parameters)
+
+    if solution:
+        print_solution(data, manager, routing, solution)  # REMOVE LATER: logging
+        # return solution - list[DriverRoute]
+    logger.error(
+        "Could not solve route for %d drivers with %d orders", len(drivers), len(orders)
+    )
+    return None
