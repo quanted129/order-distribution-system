@@ -120,16 +120,33 @@ def _resolve_solution(
     drivers: list[SolverDriver],
     solution: pywrapcp.Assignment,
     node_info: dict,
+    distance_dimension,
 ) -> list[DriverRoute]:
-    routes = []
+    driver_routes = []
     for i, driver in enumerate(drivers):
-        index = i
+        index = routing.Start(i)
+        stop_idx = [manager.IndexToNode(index)]
         stops = []
-        while False: # while index is not at end idx
+        while not routing.IsEnd(index):
+            if stop_idx in node_info:
+                order_id, stop_type = node_info[stop_idx]
+                stop_point = StopPoint(
+                    order_id=order_id,
+                    stop_type=stop_type,
+                    cumulative_distance_m=solution.Value(
+                        distance_dimension.CumulVar(index)
+                    ),
+                )
+                stops.append(stop_point)
             index = solution.Value(routing.NextVar(index))
-            stops.append(index)
-        # distance = cumulvar(nodetoindex(index))
-    return routes
+        driver_routes.append(
+            DriverRoute(
+                driver_id=i,
+                stops=stops,
+                distance_m=solution.Value(distance_dimension.CumulVar(index)),
+            )
+        )
+    return driver_routes
 
 
 def solve(
