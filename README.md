@@ -19,6 +19,7 @@ A logistics automation tool designed to distribute orders efficiently in real-ti
 - **Bot interface**: `python-telegram-bot`
 - **Generative AI and structured output**: `google-genai`, `pydantic`
 - **External APIs**: Yandex Geocoder, OSRM (`httpx`)
+- **Routing engine**: `ortools`
 
 ## Installation & Setup
 
