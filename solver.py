@@ -6,6 +6,10 @@ from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
 logger = logging.getLogger(__name__)
 
+SERVICE_TIME_SECONDS = 180
+FULL_DAY_SECONDS = 86400
+EARLIEST_PICKUP_DELTA_SECONDS = 5400
+
 
 @dataclass(frozen=True)
 class SolverOrder:
@@ -14,6 +18,8 @@ class SolverOrder:
     pickup_lon: float
     delivery_lat: float
     delivery_lon: float
+    start_sec: int
+    end_sec: int
 
 
 @dataclass(frozen=True)
@@ -28,6 +34,7 @@ class StopPoint:
     order_id: int
     stop_type: Literal["pickup", "delivery"]
     cumulative_distance_m: int
+    eta_sec: int
 
 
 @dataclass(frozen=True)
@@ -90,28 +97,33 @@ def build_coordinates(
     return coords
 
 
-def print_solution(data, manager, routing, solution):  # REMOVE LATER: logging
+def print_solution(data, manager, routing, solution):
     """Prints solution on console."""
     print(f"Objective: {solution.ObjectiveValue()}")
-    total_distance = 0
+    time_dimension = routing.GetDimensionOrDie("Time")
+    total_time = 0
     for vehicle_id in range(data["num_vehicles"]):
         if not routing.IsVehicleUsed(solution, vehicle_id):
             continue
         index = routing.Start(vehicle_id)
         plan_output = f"Route for vehicle {vehicle_id}:\n"
-        route_distance = 0
         while not routing.IsEnd(index):
-            plan_output += f" {manager.IndexToNode(index)} -> "
-            previous_index = index
-            index = solution.Value(routing.NextVar(index))
-            route_distance += routing.GetArcCostForVehicle(
-                previous_index, index, vehicle_id
+            time_var = time_dimension.CumulVar(index)
+            plan_output += (
+                f"{manager.IndexToNode(index)}"
+                f" Time({solution.Min(time_var)},{solution.Max(time_var)})"
+                " -> "
             )
-        plan_output += f"{manager.IndexToNode(index)}\n"
-        plan_output += f"Distance of the route: {route_distance}m\n"
+            index = solution.Value(routing.NextVar(index))
+        time_var = time_dimension.CumulVar(index)
+        plan_output += (
+            f"{manager.IndexToNode(index)}"
+            f" Time({solution.Min(time_var)},{solution.Max(time_var)})\n"
+        )
+        plan_output += f"Time of the route: {solution.Min(time_var)}min\n"
         print(plan_output)
-        total_distance += route_distance
-    print(f"Total Distance of all routes: {total_distance}m")
+        total_time += solution.Min(time_var)
+    print(f"Total time of all routes: {total_time}min")
 
 
 def _resolve_solution(
@@ -121,6 +133,7 @@ def _resolve_solution(
     solution: pywrapcp.Assignment,
     node_info: dict,
     distance_dimension: pywrapcp.RoutingDimension,
+    time_dimension: pywrapcp.RoutingDimension,
 ) -> list[DriverRoute]:
     driver_routes = []
     for i, driver in enumerate(drivers):
@@ -136,6 +149,7 @@ def _resolve_solution(
                     cumulative_distance_m=solution.Value(
                         distance_dimension.CumulVar(index)
                     ),
+                    eta_sec=solution.Min(time_dimension.CumulVar(index)),
                 )
                 stops.append(stop_point)
             index = solution.Value(routing.NextVar(index))
@@ -166,6 +180,16 @@ def solve(
         to_node = manager.IndexToNode(to_index)
         return data["distance_matrix"][from_node][to_node]
 
+    def time_callback(from_index: int, to_index: int) -> int:
+        from_node = manager.IndexToNode(from_index)
+        to_node = manager.IndexToNode(to_index)
+        duration_sec = data["duration_matrix"][from_node][to_node]
+        return (
+            duration_sec + SERVICE_TIME_SECONDS
+            if from_node in node_info
+            else duration_sec
+        )
+
     routing = pywrapcp.RoutingModel(manager)
 
     transit_callback_index = routing.RegisterTransitCallback(distance_callback)
@@ -182,16 +206,41 @@ def solve(
 
     distance_dimension = routing.GetDimensionOrDie(dimension_name)
 
-    for request in data["pickups_deliveries"]:
+    transit_callback_time = routing.RegisterTransitCallback(time_callback)
+
+    time = "Time"
+    routing.AddDimension(
+        transit_callback_time,
+        FULL_DAY_SECONDS,
+        FULL_DAY_SECONDS,
+        False,
+        time,
+    )
+    time_dimension = routing.GetDimensionOrDie(time)
+
+    for order, request in zip(orders, data["pickups_deliveries"], strict=True):
         pickup_index = manager.NodeToIndex(request[0])
         delivery_index = manager.NodeToIndex(request[1])
         routing.AddPickupAndDelivery(pickup_index, delivery_index)
+        time_dimension.CumulVar(pickup_index).SetRange(
+            max(0, order.start_sec - EARLIEST_PICKUP_DELTA_SECONDS), order.end_sec
+        )
+        time_dimension.CumulVar(delivery_index).SetRange(order.start_sec, order.end_sec)
         routing.solver().Add(
             routing.VehicleVar(pickup_index) == routing.VehicleVar(delivery_index)
         )
         routing.solver().Add(
-            distance_dimension.CumulVar(pickup_index)
-            <= distance_dimension.CumulVar(delivery_index)
+            time_dimension.CumulVar(pickup_index)
+            <= time_dimension.CumulVar(delivery_index)
+        )
+        routing.AddVariableMaximizedByFinalizer(time_dimension.CumulVar(pickup_index))
+
+    for vehicle_id in range(data["num_vehicles"]):
+        routing.AddVariableMaximizedByFinalizer(
+            time_dimension.CumulVar(routing.Start(vehicle_id))
+        )
+        routing.AddVariableMinimizedByFinalizer(
+            time_dimension.CumulVar(routing.End(vehicle_id))
         )
 
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
@@ -201,14 +250,22 @@ def solve(
     search_parameters.local_search_metaheuristic = (
         routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     )
-    search_parameters.time_limit.seconds = 5
+    search_parameters.time_limit.seconds = 10
     search_parameters.log_search = True  # REMOVE LATER: logging
 
     solution = routing.SolveWithParameters(search_parameters)
 
     if solution:
         print_solution(data, manager, routing, solution)  # REMOVE LATER: logging
-        return _resolve_solution(manager, routing, drivers, solution, node_info, distance_dimension)
+        return _resolve_solution(
+            manager,
+            routing,
+            drivers,
+            solution,
+            node_info,
+            distance_dimension,
+            time_dimension,
+        )
     logger.error(
         "Could not solve route for %d drivers with %d orders", len(drivers), len(orders)
     )
