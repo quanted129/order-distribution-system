@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 SERVICE_TIME_SECONDS = 180
 FULL_DAY_SECONDS = 86400
 EARLIEST_PICKUP_DELTA_SECONDS = 5400
+DROP_PENALTY = 1000000
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,12 @@ class DriverRoute:
     driver_id: int
     stops: list[StopPoint]
     distance_m: int
+
+
+@dataclass(frozen=True)
+class SolverSolution:
+    routes: list[DriverRoute]
+    dropped_order_ids: list[int]
 
 
 def _pad_round_matrix(matrix: list[list[float]]) -> list[list[int]]:
@@ -97,35 +104,6 @@ def build_coordinates(
     return coords
 
 
-def print_solution(data, manager, routing, solution):
-    """Prints solution on console."""
-    print(f"Objective: {solution.ObjectiveValue()}")
-    time_dimension = routing.GetDimensionOrDie("Time")
-    total_time = 0
-    for vehicle_id in range(data["num_vehicles"]):
-        if not routing.IsVehicleUsed(solution, vehicle_id):
-            continue
-        index = routing.Start(vehicle_id)
-        plan_output = f"Route for vehicle {vehicle_id}:\n"
-        while not routing.IsEnd(index):
-            time_var = time_dimension.CumulVar(index)
-            plan_output += (
-                f"{manager.IndexToNode(index)}"
-                f" Time({solution.Min(time_var)},{solution.Max(time_var)})"
-                " -> "
-            )
-            index = solution.Value(routing.NextVar(index))
-        time_var = time_dimension.CumulVar(index)
-        plan_output += (
-            f"{manager.IndexToNode(index)}"
-            f" Time({solution.Min(time_var)},{solution.Max(time_var)})\n"
-        )
-        plan_output += f"Time of the route: {solution.Min(time_var)}min\n"
-        print(plan_output)
-        total_time += solution.Min(time_var)
-    print(f"Total time of all routes: {total_time}min")
-
-
 def _resolve_solution(
     manager: pywrapcp.RoutingIndexManager,
     routing: pywrapcp.RoutingModel,
@@ -134,7 +112,7 @@ def _resolve_solution(
     node_info: dict,
     distance_dimension: pywrapcp.RoutingDimension,
     time_dimension: pywrapcp.RoutingDimension,
-) -> list[DriverRoute]:
+) -> tuple[list[DriverRoute], list[int]]:
     driver_routes = []
     for i, driver in enumerate(drivers):
         index = routing.Start(i)
@@ -160,14 +138,23 @@ def _resolve_solution(
                 distance_m=solution.Value(distance_dimension.CumulVar(index)),
             )
         )
-    return driver_routes
+
+    dropped_order_ids = []
+    for index in range(routing.Size()):
+        if routing.IsStart(index) or routing.IsEnd(index):
+            continue
+        if solution.Value(routing.NextVar(index)) == index:
+            order_id, _ = node_info[manager.IndexToNode(index)]
+            if order_id not in dropped_order_ids:
+                dropped_order_ids.append(order_id)
+    return driver_routes, dropped_order_ids
 
 
 def solve(
     drivers: list[SolverDriver],
     orders: list[SolverOrder],
     raw_matrices: tuple[list[list[float]], list[list[float]]],
-) -> list[DriverRoute] | None:
+) -> SolverSolution | None:
     if not drivers or not orders:
         return None
     data, node_info = _prepare_data_for_solver(drivers, orders, raw_matrices)
@@ -233,14 +220,15 @@ def solve(
             time_dimension.CumulVar(pickup_index)
             <= time_dimension.CumulVar(delivery_index)
         )
-        routing.AddVariableMaximizedByFinalizer(time_dimension.CumulVar(pickup_index))
+        routing.AddDisjunction([pickup_index], DROP_PENALTY)
+        routing.AddDisjunction([delivery_index], DROP_PENALTY)
 
     for vehicle_id in range(data["num_vehicles"]):
-        routing.AddVariableMaximizedByFinalizer(
-            time_dimension.CumulVar(routing.Start(vehicle_id))
-        )
         routing.AddVariableMinimizedByFinalizer(
             time_dimension.CumulVar(routing.End(vehicle_id))
+        )
+        routing.AddVariableMaximizedByFinalizer(
+            time_dimension.CumulVar(routing.Start(vehicle_id))
         )
 
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
@@ -251,13 +239,11 @@ def solve(
         routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     )
     search_parameters.time_limit.seconds = 10
-    search_parameters.log_search = True  # REMOVE LATER: logging
 
     solution = routing.SolveWithParameters(search_parameters)
 
     if solution:
-        print_solution(data, manager, routing, solution)  # REMOVE LATER: logging
-        return _resolve_solution(
+        routes, dropped_ids = _resolve_solution(
             manager,
             routing,
             drivers,
@@ -266,6 +252,7 @@ def solve(
             distance_dimension,
             time_dimension,
         )
+        return SolverSolution(routes=routes, dropped_order_ids=dropped_ids)
     logger.error(
         "Could not solve route for %d drivers with %d orders", len(drivers), len(orders)
     )
