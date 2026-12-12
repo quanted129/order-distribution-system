@@ -1,11 +1,12 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from telegram import Update
 from telegram.ext import ContextTypes
 
+import config
 import geocoder
 import parser
 from database import AsyncSessionLocal
@@ -15,8 +16,6 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO
 )
 logger = logging.getLogger(__name__)
-
-SHOP_TIMEZONE = timezone(timedelta(hours=3))  # static timezone UTC+3
 
 
 async def resolve_shop(
@@ -34,7 +33,7 @@ def parse_time_interval(
 ) -> tuple[datetime | None, datetime | None]:
     if not time_interval:
         return None, None
-    now = datetime.now(SHOP_TIMEZONE)
+    now = datetime.now(config.SHOP_TIMEZONE)
     base_date = now + timedelta(days=1) if now.hour >= 21 else now
 
     def to_dt(hh_mm: str) -> datetime:
@@ -46,7 +45,9 @@ def parse_time_interval(
             dt_exact = to_dt(time_interval[2:])
             if dt_exact <= now:
                 dt_exact += timedelta(days=1)
-            return None, dt_exact
+            dt_start = dt_exact - timedelta(minutes=15)
+            dt_end = dt_exact + timedelta(minutes=15)
+            return dt_start, dt_end
 
         if "-" in time_interval:
             start_str, end_str = time_interval.split("-")

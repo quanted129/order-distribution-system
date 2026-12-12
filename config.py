@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta, timezone
 
 from dotenv import load_dotenv
 
@@ -18,3 +19,5 @@ DB_PASSWORD: str = os.environ["DB_PASSWORD"]
 DATABASE_URL: str = (
     f"postgresql+asyncpg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 )
+
+SHOP_TIMEZONE: timezone = timezone(timedelta(hours=3))  # static timezone UTC+3

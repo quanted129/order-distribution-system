@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import IntEnum
 
 from sqlalchemy import (
     BigInteger,
@@ -14,6 +15,16 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
+
+
+class OrderStatus(IntEnum):
+    PENDING = 0
+    ASSIGNED = 1
+    LOCKED_DELIVERING = 2
+    LOCKED_RETURNING = 3
+    DELIVERED = 4
+    CANCELLED = 5
+    DROPPED = 6
 
 
 class Shop(Base):
@@ -52,7 +63,7 @@ class Order(Base):
     driver_id: Mapped[int | None] = mapped_column(
         ForeignKey("drivers.driver_id"), nullable=True
     )
-    status: Mapped[int] = mapped_column(SmallInteger, default=0)
+    status: Mapped[int] = mapped_column(SmallInteger, default=OrderStatus.PENDING)
     type: Mapped[int] = mapped_column(SmallInteger, default=0)
     latitude: Mapped[float | None] = mapped_column(Double, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Double, nullable=True)
