@@ -1,29 +1,28 @@
+import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
+import httpx
 from sqlalchemy import select
 
 import config
 from database import AsyncSessionLocal
 from models import Driver, Order, OrderStatus, Shop
-from solver import SolverDriver, SolverOrder
+from osrm import get_osrm_matrices
+from solver import SolverDriver, SolverOrder, SolverSolution, build_coordinates, solve
 
 logger = logging.getLogger(__name__)
 
-# ADD TO MAIN FUNCTION START
-_day_start = datetime.now(config.SHOP_TIMEZONE).replace(
-    hour=0, minute=0, second=0, microsecond=0
-)
 
-
-async def _get_and_build_orders_drivers(
+async def _get_and_build_drivers_orders(
     day_start: datetime,
 ) -> tuple[list[SolverDriver], list[SolverOrder]]:
     day_end = day_start + timedelta(days=1)
+
     async with AsyncSessionLocal() as session:
         query_driver_select = select(Driver).where(Driver.is_active.is_(True))
         drivers_result = await session.execute(query_driver_select)
-        
+
         query_order_shop_select = (
             select(Order, Shop)
             .join(Shop, Order.shop_id == Shop.shop_id)
@@ -40,9 +39,12 @@ async def _get_and_build_orders_drivers(
             )
         )
         orders_shops_result = await session.execute(query_order_shop_select)
-        
-        driver_rows, order_shop_rows = drivers_result.scalars().all(), orders_shops_result.all()
-    
+
+        driver_rows, order_shop_rows = (
+            drivers_result.scalars().all(),
+            orders_shops_result.all(),
+        )
+
     drivers = []
     orders = []
 
@@ -75,6 +77,44 @@ async def _get_and_build_orders_drivers(
                     )
                 )
             else:
-                logger.error("Order %d skipped: invalid time window!", order.order_id)
+                logger.warning("Order %d skipped: invalid time window", order.order_id)
 
     return drivers, orders
+
+
+async def dispatch(
+    target_date: date | None = None, client: httpx.AsyncClient | None = None
+) -> SolverSolution | None:
+    if target_date is None:
+        day_start = datetime.now(config.SHOP_TIMEZONE).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+    else:
+        day_start = datetime.combine(target_date, time.min, tzinfo=config.SHOP_TIMEZONE)
+
+    drivers, orders = await _get_and_build_drivers_orders(day_start)
+    if not drivers or orders:
+        if not drivers and orders:
+            logger.error("No active drivers and routable orders were fetched")
+        elif not drivers:
+            logger.error(
+                "No active drivers were fetched. Unassigned orders: %s", orders
+            )
+        elif not orders:
+            logger.error(
+                "No active orders were fetched to assign to drivers: %s", drivers
+            )
+        return None
+
+    coords = build_coordinates(drivers, orders)
+    matrices = await get_osrm_matrices(coords, client=client)
+    if not matrices:
+        logger.error("Unable to get matrices from osrm")
+        return None
+
+    solution = await asyncio.to_thread(solve, drivers, orders, matrices)
+    if not solution:
+        logger.error("Unable to get a solution from solver")
+        return None
+
+    return solution
