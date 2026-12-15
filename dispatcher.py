@@ -82,6 +82,48 @@ async def _get_and_build_drivers_orders(
     return drivers, orders
 
 
+async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
+    deliverable_order_ids = []
+
+    for route in solution.routes:
+        for stop in route.stops:
+            if stop.stop_type == "delivery":
+                deliverable_order_ids.append(stop.order_id)
+
+    async with AsyncSessionLocal() as session:
+        query_valid_select = select(Order).where(
+            Order.order_id.in_(deliverable_order_ids)
+        )
+        query_dropped_select = select(Order).where(
+            Order.order_id.in_(solution.dropped_order_ids)
+        )
+        result_valid = await session.execute(query_valid_select)
+        result_dropped = await session.execute(query_dropped_select)
+
+        deliverable_orders, dropped_orders = (
+            result_valid.scalars().all(),
+            result_dropped.scalars().all(),
+        )
+
+        deliverable_order_lookup = {
+            order.order_id: order for order in deliverable_orders
+        }
+        dropped_order_lookup = {order.order_id: order for order in dropped_orders}
+
+        for route in solution.routes:
+            for stop in route.stops:
+                if stop.stop_type == "delivery":
+                    order = deliverable_order_lookup[stop.order_id]
+                    order.driver_id = route.driver_id
+                    order.status = OrderStatus.ASSIGNED
+                    order.eta = day_start + timedelta(seconds=stop.eta_sec)
+
+        for order in dropped_order_lookup.values():
+            order.status = OrderStatus.DROPPED
+
+        await session.commit()
+
+
 async def dispatch(
     target_date: date | None = None, client: httpx.AsyncClient | None = None
 ) -> SolverSolution | None:
@@ -116,5 +158,7 @@ async def dispatch(
     if solution is None:
         logger.error("Unable to get a solution from solver")
         return None
+
+    await _save_routes(solution, day_start)
 
     return solution
