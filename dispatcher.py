@@ -93,27 +93,27 @@ async def dispatch(
         day_start = datetime.combine(target_date, time.min, tzinfo=config.SHOP_TIMEZONE)
 
     drivers, orders = await _get_and_build_drivers_orders(day_start)
-    if not drivers or orders:
-        if not drivers and orders:
+    if not drivers or not orders:
+        if not drivers and not orders:
             logger.error("No active drivers and routable orders were fetched")
         elif not drivers:
             logger.error(
                 "No active drivers were fetched. Unassigned orders: %s", orders
             )
         elif not orders:
-            logger.error(
+            logger.info(
                 "No active orders were fetched to assign to drivers: %s", drivers
             )
         return None
 
     coords = build_coordinates(drivers, orders)
     matrices = await get_osrm_matrices(coords, client=client)
-    if not matrices:
+    if matrices is None:
         logger.error("Unable to get matrices from osrm")
         return None
 
     solution = await asyncio.to_thread(solve, drivers, orders, matrices)
-    if not solution:
+    if solution is None:
         logger.error("Unable to get a solution from solver")
         return None
 
