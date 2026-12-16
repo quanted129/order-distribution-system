@@ -83,43 +83,52 @@ async def _get_and_build_drivers_orders(
 
 
 async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
-    deliverable_order_ids = []
+    order_ids = solution.dropped_order_ids.copy()
 
     for route in solution.routes:
         for stop in route.stops:
             if stop.stop_type == "delivery":
-                deliverable_order_ids.append(stop.order_id)
+                order_ids.append(stop.order_id)
+
+    if not order_ids:
+        logger.info("No orders to be saved")
+        return
 
     async with AsyncSessionLocal() as session:
-        query_valid_select = select(Order).where(
-            Order.order_id.in_(deliverable_order_ids)
+        select_query = select(Order).where(
+            Order.order_id.in_(order_ids),
+            Order.status.in_([OrderStatus.PENDING, OrderStatus.ASSIGNED]),
         )
-        query_dropped_select = select(Order).where(
-            Order.order_id.in_(solution.dropped_order_ids)
-        )
-        result_valid = await session.execute(query_valid_select)
-        result_dropped = await session.execute(query_dropped_select)
+        result = await session.execute(select_query)
+        all_orders = result.scalars().all()
 
-        deliverable_orders, dropped_orders = (
-            result_valid.scalars().all(),
-            result_dropped.scalars().all(),
-        )
-
-        deliverable_order_lookup = {
-            order.order_id: order for order in deliverable_orders
-        }
-        dropped_order_lookup = {order.order_id: order for order in dropped_orders}
+        order_by_id = {order.order_id: order for order in all_orders}
 
         for route in solution.routes:
             for stop in route.stops:
                 if stop.stop_type == "delivery":
-                    order = deliverable_order_lookup[stop.order_id]
-                    order.driver_id = route.driver_id
-                    order.status = OrderStatus.ASSIGNED
-                    order.eta = day_start + timedelta(seconds=stop.eta_sec)
+                    order = order_by_id.get(stop.order_id)
+                    if order is None:
+                        logger.warning(
+                            "Order %d was not saved as assigned because its status changed while solving",
+                            stop.order_id,
+                        )
+                    else:
+                        order.driver_id = route.driver_id
+                        order.status = OrderStatus.ASSIGNED
+                        order.eta = day_start + timedelta(seconds=stop.eta_sec)
 
-        for order in dropped_order_lookup.values():
-            order.status = OrderStatus.DROPPED
+        for order_id in solution.dropped_order_ids:
+            order = order_by_id.get(order_id)
+            if order is None:
+                logger.warning(
+                    "Order %d was not saved as dropped because its status changed while solving",
+                    order_id,
+                )
+            else:
+                order.driver_id = None
+                order.status = OrderStatus.DROPPED
+                order.eta = None
 
         await session.commit()
 
