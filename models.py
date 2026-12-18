@@ -68,7 +68,6 @@ class Order(Base):
     latitude: Mapped[float | None] = mapped_column(Double, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Double, nullable=True)
     address: Mapped[str] = mapped_column(String)
-    distance_km: Mapped[float | None] = mapped_column(Double, nullable=True)
     start_time: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -78,7 +77,6 @@ class Order(Base):
     eta: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    route_sequence: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     item_info: Mapped[str | None] = mapped_column(String, nullable=True)
     driver_info: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
