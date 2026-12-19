@@ -15,6 +15,7 @@ async def _fetch_from_osrm(
     params = {"annotations": "duration,distance"}
     try:
         response = await client.get(url=url, params=params)
+        response.raise_for_status()
         data = response.json()
         if data.get("code") == "Ok":
             return data["durations"], data["distances"]
@@ -25,10 +26,8 @@ async def _fetch_from_osrm(
                 data.get("code"),
             )
             return None
-    except httpx.HTTPError:
-        logger.error(
-            "Error establishing HTTP connection at the start of an OSRM API call."
-        )
+    except httpx.HTTPError as err:
+        logger.error("Error establishing HTTP connection: %s", err)
         return None
     except Exception:
         logger.exception(

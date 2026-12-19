@@ -27,10 +27,8 @@ async def _fetch_from_geocoder(
             return None
         lon_str, lat_str = members[0]["GeoObject"]["Point"]["pos"].split()
         return float(lat_str), float(lon_str)
-    except httpx.HTTPError:
-        logger.error(
-            "Error establishing HTTP connection at the start of a geocoder call."
-        )
+    except httpx.HTTPError as err:
+        logger.error("Error establishing HTTP connection: %s", err)
         return None
     except Exception:
         logger.exception("Geocoding failed for address: %s", address)

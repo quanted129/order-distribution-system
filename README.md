@@ -8,7 +8,7 @@ A logistics automation tool designed to distribute orders efficiently in real-ti
 - **AI-Powered text parsing**: Uses the Google GenAI SDK with structured output to extract addresses, time windows, payment details, and courier instructions from unstructured Telegram messages to make the user experience effortless.
 - **Yandex geocoding**: Resolves street addresses into exact GPS coordinates using the Yandex Geocoder API. This allows for pinpoint precision in the CIS region and enables perfect ETA delivery time accuracy.
 - **Data persistence**: Stores partner shop details, courier information, and validated orders in PostgreSQL. Supports database migrations using Alembic.
-- **Dynamic real-time routing (WIP)**.
+- **Dynamic real-time routing**: Uses Google OR-Tools to optimize order distribution between drivers in real time. This minimizes total travel distance without overloading drivers, as each assigned order is given a service time, while unassignable orders are dropped entirely.
 - **Admin API and smart dashboards (WIP)**.
 
 ## Tech Stack

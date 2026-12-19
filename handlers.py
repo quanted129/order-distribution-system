@@ -12,9 +12,6 @@ import parser
 from database import AsyncSessionLocal
 from models import Order, Shop
 
-logging.basicConfig(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO
-)
 logger = logging.getLogger(__name__)
 
 

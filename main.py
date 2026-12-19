@@ -1,3 +1,5 @@
+import logging
+
 import httpx
 from telegram.ext import Application, ApplicationBuilder, MessageHandler, filters
 
@@ -16,6 +18,11 @@ async def post_stop_handler(application: Application) -> None:
 
 
 def main() -> None:
+    logging.basicConfig(
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        level=logging.INFO,
+    )
+
     application = (
         ApplicationBuilder()
         .token(config.BOT_TOKEN)
