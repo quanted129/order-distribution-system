@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -8,9 +7,7 @@ class ParsedOrder(BaseModel):
         default=None,
         description="The requested delivery time interval, e.g., '14:00-16:00'.",
     )
-    address: str | None = Field(
-        default=None, description="The full delivery address."
-    )
+    address: str | None = Field(default=None, description="The full delivery address.")
     driver_details: str | None = Field(
         default=None, description="Any specific instructions for the driver."
     )
@@ -21,12 +18,11 @@ class ParsedOrder(BaseModel):
         default=None,
         description="Payment status, e.g., 'Оплачено', 'К оплате: нал 50р', etc.",
     )
-
-    # We ask the AI to sanity check the data
     is_valid_order: bool = Field(
         description="True if this looks like a real order. False if it's just random chat."
     )
 
-    # Coordinates to be filled later
+    # Coordinates may be filled by parser if coords are provided only
+    # TODO: This behavior is not yet implemented! Currently coordinates are not instructed to be filled
     latitude: float | None = None
     longitude: float | None = None

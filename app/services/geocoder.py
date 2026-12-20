@@ -2,7 +2,7 @@ import logging
 
 import httpx
 
-import config
+from app.core import config
 
 logger = logging.getLogger(__name__)
 

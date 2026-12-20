@@ -5,11 +5,17 @@ from datetime import date, datetime, time, timedelta
 import httpx
 from sqlalchemy import select
 
-import config
-from database import AsyncSessionLocal
-from models import Driver, Order, OrderStatus, Shop
-from osrm import get_osrm_matrices
-from solver import SolverDriver, SolverOrder, SolverSolution, build_coordinates, solve
+from app.core import config
+from app.db.database import AsyncSessionLocal
+from app.db.models import Driver, Order, OrderStatus, Shop
+from app.services.osrm import get_osrm_matrices
+from app.services.solver import (
+    SolverDriver,
+    SolverOrder,
+    SolverSolution,
+    build_coordinates,
+    solve,
+)
 
 logger = logging.getLogger(__name__)
 

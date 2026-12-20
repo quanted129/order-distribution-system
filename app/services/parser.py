@@ -6,8 +6,8 @@ from google import genai
 from google.genai import errors, interactions, types
 from pydantic import ValidationError
 
-import config
-from schemas import ParsedOrder
+from app.core import config
+from app.services.schemas import ParsedOrder
 
 logger = logging.getLogger(__name__)
 client = genai.Client(

@@ -5,9 +5,9 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-import config as app_config
 from alembic import context
-from models import Base
+from app.core import config as app_config
+from app.db.models import Base
 
 config = context.config
 config.set_main_option("sqlalchemy.url", app_config.DATABASE_URL)

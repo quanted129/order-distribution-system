@@ -6,11 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from telegram import Update
 from telegram.ext import ContextTypes
 
-import config
-import geocoder
-import parser
-from database import AsyncSessionLocal
-from models import Order, Shop
+from app.core import config
+from app.db.database import AsyncSessionLocal
+from app.db.models import Order, Shop
+from app.services import geocoder, parser
 
 logger = logging.getLogger(__name__)
 

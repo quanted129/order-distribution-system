@@ -3,8 +3,8 @@ import logging
 import httpx
 from telegram.ext import Application, ApplicationBuilder, MessageHandler, filters
 
-import config
-import handlers
+from app.bot import handlers
+from app.core import config
 
 
 async def post_init_handler(application: Application) -> None:

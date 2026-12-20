@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
-import config
+from app.core import config
 
 engine = create_async_engine(url=config.DATABASE_URL, echo=False)
 AsyncSessionLocal = async_sessionmaker(

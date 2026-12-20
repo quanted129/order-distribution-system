@@ -52,5 +52,5 @@ uv run alembic upgrade head
 
 ### 4. Launch the bot
 ```bash
-uv run python main.py
+uv run python -m app.bot.main
 ```
