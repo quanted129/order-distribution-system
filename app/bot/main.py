@@ -22,6 +22,7 @@ def main() -> None:
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         level=logging.INFO,
     )
+    # TODO: change the above to logging setup call
 
     application = (
         ApplicationBuilder()
