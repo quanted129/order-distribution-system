@@ -79,7 +79,7 @@ async def handle_order_message(
 
     parsed_order = await parser.parse_order_from_text(update.message.text)
     if parsed_order is None or not parsed_order.is_valid_order:
-        logger.info("Message ignored: not a valid order.")
+        logger.debug("Message ignored: not a valid order.")
         return
 
     if parsed_order.address:
@@ -87,8 +87,11 @@ async def handle_order_message(
         coords = await geocoder.get_coordinates(parsed_order.address, client=client)
         if coords is not None:
             parsed_order.latitude, parsed_order.longitude = coords
+        else:
+            logger.warning("Message ignored: no valid coords received.")
+            return
     else:
-        logger.info("Message ignored: no address detected.")
+        logger.warning("Message ignored: no address detected.")
         return
 
     start_time, end_time = parse_time_interval(parsed_order.time_interval)
@@ -110,6 +113,7 @@ async def handle_order_message(
     async with AsyncSessionLocal() as session:
         session.add(order)
         await session.commit()
+        logger.info("Order %d for %s was accepted and saved!", order.order_id, parsed_order.time_interval)
 
     reply = (
         f"Заказ принят в доставку!\n\n"

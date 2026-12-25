@@ -110,16 +110,23 @@ async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
 
         order_by_id = {order.order_id: order for order in all_orders}
 
+        saved_assigned = 0
+        saved_dropped = 0
+        unsaved_assigned = 0
+        unsaved_dropped = 0
+
         for route in solution.routes:
             for stop in route.stops:
                 if stop.stop_type == "delivery":
                     order = order_by_id.get(stop.order_id)
                     if order is None:
+                        unsaved_assigned += 1
                         logger.warning(
                             "Order %d was not saved as assigned because its status changed while solving",
                             stop.order_id,
                         )
                     else:
+                        saved_assigned += 1
                         order.driver_id = route.driver_id
                         order.status = OrderStatus.ASSIGNED
                         order.eta = day_start + timedelta(seconds=stop.eta_sec)
@@ -127,16 +134,27 @@ async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
         for order_id in solution.dropped_order_ids:
             order = order_by_id.get(order_id)
             if order is None:
+                unsaved_dropped += 1
                 logger.warning(
                     "Order %d was not saved as dropped because its status changed while solving",
                     order_id,
                 )
             else:
+                saved_dropped += 1
                 order.driver_id = None
                 order.status = OrderStatus.DROPPED
                 order.eta = None
 
         await session.commit()
+        logger.info(
+            "Saved %d/%d orders: %d as ASSIGNED and %d as DROPPED (skipped saving %d assigned and %d dropped orders)",
+            saved_assigned + saved_dropped,
+            len(order_ids),
+            saved_assigned,
+            len(solution.dropped_order_ids),
+            unsaved_assigned,
+            unsaved_dropped,
+        )
 
 
 async def dispatch(
@@ -162,6 +180,8 @@ async def dispatch(
                 "No active orders were fetched to assign to drivers: %s", drivers
             )
         return None
+
+    logger.info("Fetched %d active drivers for %d orders", len(drivers), len(orders))
 
     coords = build_coordinates(drivers, orders)
     matrices = await get_osrm_matrices(coords, client=client)

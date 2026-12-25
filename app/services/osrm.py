@@ -18,6 +18,7 @@ async def _fetch_from_osrm(
         response.raise_for_status()
         data = response.json()
         if data.get("code") == "Ok":
+            logger.debug("Built distance and duration matrices with size %d", len(data["durations"]))
             return data["durations"], data["distances"]
         else:
             logger.error(

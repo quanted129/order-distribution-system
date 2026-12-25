@@ -25,8 +25,9 @@ async def _fetch_from_geocoder(
         if not members:
             logger.warning("Coordinates could not be resolved for address: %s", address)
             return None
-        lon_str, lat_str = members[0]["GeoObject"]["Point"]["pos"].split()
-        return float(lat_str), float(lon_str)
+        lon, lat = map(float, members[0]["GeoObject"]["Point"]["pos"].split())
+        logger.debug("Resolved coordinates for \"%s\": (%f, %f)", address, lat, lon)
+        return lat, lon
     except httpx.HTTPError as err:
         logger.error("Error establishing HTTP connection: %s", err)
         return None

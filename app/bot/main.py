@@ -5,24 +5,26 @@ from telegram.ext import Application, ApplicationBuilder, MessageHandler, filter
 
 from app.bot import handlers
 from app.core import config
+from app.core.logging_config import setup_logging
+
+logger = logging.getLogger(__name__)
 
 
 async def post_init_handler(application: Application) -> None:
     client = httpx.AsyncClient(timeout=10)
+    logger.info("HTTP client saved to bot!")
     application.bot_data["http_client"] = client
 
 
 async def post_stop_handler(application: Application) -> None:
     client = application.bot_data["http_client"]
     await client.aclose()
+    logger.info("HTTP client closed!")
 
 
 def main() -> None:
-    logging.basicConfig(
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        level=logging.INFO,
-    )
-    # TODO: change the above to logging setup call
+    setup_logging()
+    logger.info("Starting Telegram bot...")
 
     application = (
         ApplicationBuilder()
@@ -32,6 +34,8 @@ def main() -> None:
         .concurrent_updates(True)
         .build()
     )
+    logger.info("Telegram bot started!")
+
     message_handler = MessageHandler(
         filters.TEXT & (~filters.COMMAND), handlers.handle_order_message
     )
