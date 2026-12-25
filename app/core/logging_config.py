@@ -10,12 +10,11 @@ def setup_logging() -> None:
             "disable_existing_loggers": False,
             "formatters": {
                 "brief": {
-                    "format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-                    "style": "{",
+                    "format": "%(asctime)s - %(levelname)-8s - %(message)s",
+                    "datefmt": "%H:%M:%S",
                 },
                 "precise": {
-                    "format": "%(levelname)s - %(message)s",
-                    "style": "{",
+                    "format": "%(asctime)s - %(levelname)s - %(name)s - %(filename)s:%(funcName)s:%(lineno)d - %(message)s",
                 },
             },
             "handlers": {
