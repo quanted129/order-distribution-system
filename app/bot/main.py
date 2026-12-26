@@ -12,14 +12,14 @@ logger = logging.getLogger(__name__)
 
 async def post_init_handler(application: Application) -> None:
     client = httpx.AsyncClient(timeout=10)
-    logger.info("HTTP client saved to bot!")
+    logger.debug("HTTP client saved to bot!")
     application.bot_data["http_client"] = client
 
 
 async def post_stop_handler(application: Application) -> None:
     client = application.bot_data["http_client"]
     await client.aclose()
-    logger.info("HTTP client closed!")
+    logger.debug("HTTP client closed!")
 
 
 def main() -> None:
@@ -34,12 +34,12 @@ def main() -> None:
         .concurrent_updates(True)
         .build()
     )
-    logger.info("Telegram bot started!")
 
     message_handler = MessageHandler(
         filters.TEXT & (~filters.COMMAND), handlers.handle_order_message
     )
     application.add_handler(message_handler)
+    logger.info("Telegram bot started!")
 
     application.run_polling()
 

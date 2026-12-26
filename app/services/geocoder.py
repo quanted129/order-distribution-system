@@ -29,10 +29,10 @@ async def _fetch_from_geocoder(
         logger.debug("Resolved coordinates for \"%s\": (%f, %f)", address, lat, lon)
         return lat, lon
     except httpx.HTTPError as err:
-        logger.error("Error establishing HTTP connection: %s", err)
+        logger.error("Geocoder HTTP connection: %s", err)
         return None
-    except Exception:
-        logger.exception("Geocoding failed for address: %s", address)
+    except ValueError, KeyError, TypeError:
+        logger.exception("Invalid geocoder response for address: %s", address)
         return None
 
 

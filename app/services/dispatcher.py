@@ -146,15 +146,24 @@ async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
                 order.eta = None
 
         await session.commit()
-        logger.info(
-            "Saved %d/%d orders: %d as ASSIGNED and %d as DROPPED (skipped saving %d assigned and %d dropped orders)",
-            saved_assigned + saved_dropped,
-            len(order_ids),
-            saved_assigned,
-            saved_dropped,
-            unsaved_assigned,
-            unsaved_dropped,
-        )
+
+        if unsaved_assigned != 0 or unsaved_dropped != 0:
+            logger.info(
+                "Saved %d/%d orders: %d as ASSIGNED and %d as DROPPED (skipped saving %d assigned and %d dropped orders)",
+                saved_assigned + saved_dropped,
+                len(order_ids),
+                saved_assigned,
+                saved_dropped,
+                unsaved_assigned,
+                unsaved_dropped,
+            )
+        else:
+            logger.info(
+                "Saved %d orders: %d as ASSIGNED and %d as DROPPED",
+                len(order_ids),
+                saved_assigned,
+                saved_dropped,
+            )
 
 
 async def dispatch(
@@ -170,14 +179,14 @@ async def dispatch(
     drivers, orders = await _get_and_build_drivers_orders(day_start)
     if not drivers or not orders:
         if not drivers and not orders:
-            logger.error("No active drivers and routable orders were fetched")
+            logger.warning("No active drivers and routable orders were fetched")
         elif not drivers:
-            logger.error(
-                "No active drivers were fetched. Unassigned orders: %s", orders
+            logger.warning(
+                "No active drivers were fetched to assign %d orders to", len(orders)
             )
         elif not orders:
             logger.info(
-                "No active orders were fetched to assign to drivers: %s", drivers
+                "No active orders were fetched to assign to %d drivers", len(drivers)
             )
         return None
 
@@ -186,12 +195,12 @@ async def dispatch(
     coords = build_coordinates(drivers, orders)
     matrices = await get_osrm_matrices(coords, client=client)
     if matrices is None:
-        logger.error("Unable to get matrices from osrm")
+        logger.debug("Unable to get matrices from osrm")
         return None
 
     solution = await asyncio.to_thread(solve, drivers, orders, matrices)
     if solution is None:
-        logger.error("Unable to get a solution from solver")
+        logger.debug("Unable to get a solution from solver")
         return None
 
     await _save_routes(solution, day_start)

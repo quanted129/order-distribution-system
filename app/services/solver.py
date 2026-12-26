@@ -281,18 +281,20 @@ def solve(
 
         if not dropped_ids:
             logger.info(
-                "Found optimal routing plan for %d drivers with %d orders: %f km. Elapsed time: %.2f s",
+                "Found optimal routing plan for %d drivers with %d orders: %.2f km. Elapsed time: %.2f s",
                 len(routes),
                 len(orders) - len(dropped_ids),
                 total_distance / 1000,
                 elapsed_time_sec,
             )
         else:
+            dropped_ids_str = ", ".join([str(dropped_id_int) for dropped_id_int in dropped_ids])
             logger.warning(
-                "Found possible routing plan for %d drivers with %d orders (dropped %d): %f km. Elapsed time: %.2f s",
+                "Found possible routing plan for %d drivers with %d orders (dropped %d: %s): %.2f km. Elapsed time: %.2f s",
                 len(routes),
                 len(orders) - len(dropped_ids),
                 len(dropped_ids),
+                dropped_ids_str,
                 total_distance / 1000,
                 elapsed_time_sec,
             )

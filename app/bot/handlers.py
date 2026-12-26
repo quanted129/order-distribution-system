@@ -88,7 +88,7 @@ async def handle_order_message(
         if coords is not None:
             parsed_order.latitude, parsed_order.longitude = coords
         else:
-            logger.warning("Message ignored: no valid coords received.")
+            logger.debug("Message ignored: no valid coords received for %s", parsed_order.address)
             return
     else:
         logger.warning("Message ignored: no address detected.")

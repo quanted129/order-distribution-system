@@ -18,7 +18,10 @@ async def _fetch_from_osrm(
         response.raise_for_status()
         data = response.json()
         if data.get("code") == "Ok":
-            logger.debug("Built distance and duration matrices with size %d", len(data["durations"]))
+            logger.debug(
+                "Built distance and duration matrices with size %d",
+                len(data["durations"]),
+            )
             return data["durations"], data["distances"]
         else:
             logger.error(
@@ -28,12 +31,13 @@ async def _fetch_from_osrm(
             )
             return None
     except httpx.HTTPError as err:
-        logger.error("Error establishing HTTP connection: %s", err)
+        logger.error("OSRM HTTP connection: %s", err)
         return None
-    except Exception:
-        logger.exception(
-            "Distance matrix failed to generate for coords: %s", coordinates
+    except ValueError, KeyError, TypeError:
+        coords_str_readable = "; ".join(
+            f"{lat:.5f}, {lon:.5f}" for lat, lon in coordinates
         )
+        logger.exception("Invalid OSRM response for coords: %s", coords_str_readable)
         return None
 
 
