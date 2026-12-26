@@ -151,7 +151,7 @@ async def _save_routes(solution: SolverSolution, day_start: datetime) -> None:
             saved_assigned + saved_dropped,
             len(order_ids),
             saved_assigned,
-            len(solution.dropped_order_ids),
+            saved_dropped,
             unsaved_assigned,
             unsaved_dropped,
         )

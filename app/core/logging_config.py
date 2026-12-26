@@ -38,7 +38,12 @@ def setup_logging() -> None:
                     "level": "DEBUG",
                     "handlers": ["console", "file"],
                     "propagate": False,
-                }
+                },
+                "__main__": {
+                    "level": "DEBUG",
+                    "handlers": ["console", "file"],
+                    "propagate": False,
+                },
             },
             "root": {
                 "level": "WARNING",

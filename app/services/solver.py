@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Literal
 
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
@@ -240,7 +241,28 @@ def solve(
     )
     search_parameters.time_limit.seconds = 10
 
+    best_cost: int | None = None
+
+    def search_callback():
+        nonlocal best_cost
+        curr_cost = routing.CostVar().Value()
+        if best_cost is not None and curr_cost < best_cost:
+            logger.debug(
+                "    Optimized by: %8d | %8d -> %8d",
+                best_cost - curr_cost,
+                best_cost,
+                curr_cost,
+            )
+            best_cost = curr_cost
+        elif best_cost is None:
+            logger.debug("Initial solution: -------- | -------- -> %8d", curr_cost)
+            best_cost = curr_cost
+
+    routing.AddAtSolutionCallback(search_callback)
+
+    start_time = perf_counter()
     solution = routing.SolveWithParameters(search_parameters)
+    elapsed_time_sec = perf_counter() - start_time
 
     if solution:
         routes, dropped_ids = _resolve_solution(
@@ -252,6 +274,28 @@ def solve(
             distance_dimension,
             time_dimension,
         )
+
+        total_distance = 0
+        for route in routes:
+            total_distance += route.distance_m
+
+        if not dropped_ids:
+            logger.info(
+                "Found optimal routing plan for %d drivers with %d orders: %f km. Elapsed time: %.2f s",
+                len(routes),
+                len(orders) - len(dropped_ids),
+                total_distance / 1000,
+                elapsed_time_sec,
+            )
+        else:
+            logger.warning(
+                "Found possible routing plan for %d drivers with %d orders (dropped %d): %f km. Elapsed time: %.2f s",
+                len(routes),
+                len(orders) - len(dropped_ids),
+                len(dropped_ids),
+                total_distance / 1000,
+                elapsed_time_sec,
+            )
         return SolverSolution(routes=routes, dropped_order_ids=dropped_ids)
     logger.error(
         "Could not solve route for %d drivers with %d orders", len(drivers), len(orders)
