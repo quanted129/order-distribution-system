@@ -18,9 +18,6 @@ class ParsedOrder(BaseModel):
         default=None,
         description="Payment status, e.g., 'Оплачено', 'К оплате: нал 50р', etc.",
     )
-    is_valid_order: bool = Field(
-        description="True if this looks like a real order. False if it's just random chat."
-    )
 
     # Coordinates may be filled by parser if coords are provided only
     # TODO: This behavior is not yet implemented! Currently coordinates are not instructed to be filled

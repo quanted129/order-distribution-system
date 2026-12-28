@@ -67,9 +67,9 @@ async def handle_order_message(
 
     chat_id = update.message.chat.id
     topic_id = update.message.message_thread_id
-    # logger.info("Received message in chat_id=%s, topic_id=%s", chat_id, topic_id)
-    # use this to define new shops in the database
-    # TODO: shop adding instructions
+
+    # use this to define new shops in the database using the provided guide:  TODO: - adding shops
+    logger.debug("Received message in chat_id=%s, topic_id=%s", chat_id, topic_id)
 
     async with AsyncSessionLocal() as session:
         shop_id = await resolve_shop(session, chat_id, topic_id)
@@ -78,8 +78,8 @@ async def handle_order_message(
         return
 
     parsed_order = await parser.parse_order_from_text(update.message.text)
-    if parsed_order is None or not parsed_order.is_valid_order:
-        logger.debug("Message ignored: not a valid order.")
+    if parsed_order is None:
+        logger.debug('Message ignored: "%s"', update.message.text)
         return
 
     if parsed_order.address:
@@ -88,7 +88,9 @@ async def handle_order_message(
         if coords is not None:
             parsed_order.latitude, parsed_order.longitude = coords
         else:
-            logger.debug("Message ignored: no valid coords received for %s", parsed_order.address)
+            logger.debug(
+                "Message ignored: no valid coords received for %s", parsed_order.address
+            )
             return
     else:
         logger.warning("Message ignored: no address detected.")
@@ -113,7 +115,11 @@ async def handle_order_message(
     async with AsyncSessionLocal() as session:
         session.add(order)
         await session.commit()
-        logger.info("Order %d for %s was accepted and saved!", order.order_id, parsed_order.time_interval)
+        logger.info(
+            "Order %d for %s was accepted and saved!",
+            order.order_id,
+            parsed_order.time_interval,
+        )
 
     reply = (
         f"Заказ принят в доставку!\n\n"
