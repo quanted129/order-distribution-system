@@ -18,8 +18,17 @@ class ParsedOrder(BaseModel):
         default=None,
         description="Payment status, e.g., 'Оплачено', 'К оплате: нал 50р', etc.",
     )
-
-    # Coordinates may be filled by parser if coords are provided only
-    # TODO: This behavior is not yet implemented! Currently coordinates are not instructed to be filled
-    latitude: float | None = None
-    longitude: float | None = None
+    latitude: float | None = Field(
+        default=None,
+        description="Latitude coordinate in case an address is unavailable.",
+    )
+    longitude: float | None = Field(
+        default=None,
+        description="Longitude coordinate in case an address is unavailable.",
+    )
+    is_accepted: bool = Field(
+        default=False, description="Parser's confirmation on order validity."
+    )
+    warnings: list[str] = Field(
+        default_factory=list, description="Reason(s) for ignoring order."
+    )

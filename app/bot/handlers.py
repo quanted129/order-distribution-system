@@ -78,11 +78,21 @@ async def handle_order_message(
         return
 
     parsed_order = await parser.parse_order_from_text(update.message.text)
-    if parsed_order is None:
-        logger.debug('Message ignored: "%s"', update.message.text)
-        return
+    if not parsed_order.is_accepted:
+        if not parsed_order.warnings:
+            logger.debug('Message ignored: "%s"', update.message.text)
+            return
+        else:
+            logger.warning(
+                'Message "%s" ignored with warning%s: %s',
+                update.message.text,
+                "" if len(parsed_order.warnings) == 1 else "s",
+                "; ".join(parsed_order.warnings),
+            )
+            return
 
     if parsed_order.address:
+        address_str = parsed_order.address
         client = context.bot_data.get("http_client")
         coords = await geocoder.get_coordinates(parsed_order.address, client=client)
         if coords is not None:
@@ -92,17 +102,22 @@ async def handle_order_message(
                 "Message ignored: no valid coords received for %s", parsed_order.address
             )
             return
+    elif parsed_order.latitude is not None and parsed_order.longitude is not None:
+        address_str = f"{parsed_order.latitude}, {parsed_order.longitude}"
     else:
-        logger.warning("Message ignored: no address detected.")
+        logger.warning("Message ignored: no address or coordinates detected")
         return
 
     start_time, end_time = parse_time_interval(parsed_order.time_interval)
+    if start_time is None or end_time is None:
+        logger.warning("Message ignored: no valid time interval")
+        return
 
     order = Order(
         shop_id=shop_id,
         latitude=parsed_order.latitude,
         longitude=parsed_order.longitude,
-        address=parsed_order.address,
+        address=address_str,
         start_time=start_time,
         end_time=end_time,
         item_info=parsed_order.order_contents,

@@ -25,7 +25,9 @@ async def _preliminary_validity_check(raw_text: str) -> bool | None:
             true_description=prompts.TRUE_DESCRIPTION,
             false_description=prompts.FALSE_DESCRIPTION,
         )
-        question = decisions.NoulQuestion(instructions=decision_instruction, criteria=criteria)
+        question = decisions.NoulQuestion(
+            instructions=decision_instruction, criteria=criteria
+        )
         response = await client.aio.decisions.create(
             model=decision_model,
             input=raw_text,
@@ -80,10 +82,10 @@ async def _preliminary_validity_check(raw_text: str) -> bool | None:
     return None
 
 
-async def parse_order_from_text(raw_text: str) -> ParsedOrder | None:
+async def parse_order_from_text(raw_text: str) -> ParsedOrder:
     models = [config.PARSER_MAIN_MODEL, config.PARSER_FALLBACK_MODEL]
     if await _preliminary_validity_check(raw_text):
-        for model in models:
+        for model_no, model in enumerate(models):
             try:
                 system_instruction = prompts.SYSTEM_INSTRUCTION
                 interaction = await client.aio.interactions.create(
@@ -102,38 +104,67 @@ async def parse_order_from_text(raw_text: str) -> ParsedOrder | None:
 
                 if isinstance(interaction, interactions.Interaction):
                     if interaction.output_text:
-                        logger.info(
-                            "Model %s successfully parsed info from order request", model
+                        parsed_order = ParsedOrder.model_validate_json(
+                            interaction.output_text
                         )
-                        return ParsedOrder.model_validate_json(interaction.output_text)
+                        logger.info(
+                            "Model %s successfully parsed info from order request",
+                            model,
+                        )
+                        return parsed_order
                     else:
                         logger.warning(
                             "Model %s failed to provide output text in response.", model
                         )
                 else:
                     logger.warning(
-                        "Model %s failed to provide correct response interaction.", model
+                        "Model %s failed to provide correct response interaction.",
+                        model,
                     )
 
             except httpx.HTTPError as err:
                 logger.warning(
-                    "Model %s encountered HTTP error: %s. Trying next...", model, err
+                    "Model %s encountered HTTP error: %s%s",
+                    model,
+                    err,
+                    ""
+                    if model_no == len(models) - 1
+                    else ". Trying " + models[model_no + 1] + " next...",
                 )
 
             except errors.APIError as err:
                 logger.warning(
-                    "Model %s encountered API error: %s. Trying next...", model, err
+                    "Model %s encountered API error: %s%s",
+                    model,
+                    err,
+                    ""
+                    if model_no == len(models) - 1
+                    else ". Trying " + models[model_no + 1] + " next...",
                 )
 
             except TimeoutError as err:
-                logger.warning("Model %s timed out: %s. Trying next...", model, err)
+                logger.warning("Model %s timed out: %s%s",
+                    model,
+                    err,
+                    ""
+                    if model_no == len(models) - 1
+                    else ". Trying " + models[model_no + 1] + " next...",
+                )
 
             except ValidationError as err:
-                logger.warning("Model %s validation error: %s. Trying next...", model, err)
+                logger.warning(
+                    "Model %s validation error: %s%s",
+                    model,
+                    err,
+                    ""
+                    if model_no == len(models) - 1
+                    else ". Trying " + models[model_no + 1] + " next...",
+                )
 
-            await asyncio.sleep(1)
+            if model_no != len(models) - 1:
+                await asyncio.sleep(1)
 
         logger.error("Unable to parse order from text")
-        return None
+        return ParsedOrder()
     else:
-        return None
+        return ParsedOrder()
